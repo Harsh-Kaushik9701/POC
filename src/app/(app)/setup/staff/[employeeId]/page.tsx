@@ -19,14 +19,13 @@ export default async function EditStaff({ params, searchParams }: { params: Prom
   if (!e) notFound();
   const creds = await db.select().from(t.credentials).where(eq(t.credentials.employeeId, employeeId)).orderBy(desc(t.credentials.issuedAt));
   const depts = await db.select().from(t.departments);
-  const patterns = await db.select().from(t.workPatterns);
   const acts = await db.select().from(t.activityTypes);
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow"><Link href="/setup/staff">Staff &amp; fobs</Link></div><h1>{e.firstName} {e.lastName}</h1><p className="sub">{e.code} · {e.trade}</p></div>
         <Link className="btn" href={`/timesheets/${e.id}`}>Timesheet</Link></div>
       <Flash {...sp} />
-      <section className="panel"><header><h2>Details</h2></header><EmployeeForm e={e} depts={depts} patterns={patterns} acts={acts} showRates={can(u.role, "costs.view")} /></section>
+      <section className="panel"><header><h2>Details</h2></header><EmployeeForm e={e} depts={depts} acts={acts} showRates={can(u.role, "costs.view")} /></section>
       <div className="grid2">
         <section className="panel">
           <header><h2>Fobs</h2><span className="muted small">A lost fob is revoked, never deleted, so old timesheets still show it.</span></header>

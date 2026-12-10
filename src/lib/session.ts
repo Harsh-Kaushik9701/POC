@@ -26,7 +26,8 @@ export async function getUser() {
   const good = sign(id);
   if (!sig || sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
   const [u] = await db.select().from(t.users).where(eq(t.users.id, id));
-  return u ?? null;
+  if (!u || u.status !== "active") return null;
+  return u;
 }
 export type SessionUser = NonNullable<Awaited<ReturnType<typeof getUser>>>;
 

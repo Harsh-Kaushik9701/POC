@@ -1,6 +1,10 @@
 "use server";
 import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { pinHash } from "@/lib/pin";
+import { UPLOAD_DIR } from "@/lib/uploads";
+import { uuidv7 } from "@/lib/uuid";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -101,28 +105,105 @@ export async function saveClient(f: FormData) {
 }
 
 /* ---------- Staff and fobs ---------- */
+async function nextPayrollId(): Promise<string> {
+  const rows = await db.select({ code: t.employees.code }).from(t.employees);
+  let max = 0;
+  for (const r of rows) {
+    const m = /^E(\d+)$/i.exec(r.code.trim());
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `E${String(max + 1).padStart(3, "0")}`;
+}
+
+async function savePhoto(file: FormDataEntryValue | null, pathOnErr: string): Promise<string | undefined> {
+  if (!(file instanceof File) || file.size === 0) return undefined;
+  const extMap: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  const ext = extMap[file.type];
+  if (!ext) back(pathOnErr, "Photo must be a JPEG, PNG, or WebP image", true);
+  if (file.size > 5 * 1024 * 1024) back(pathOnErr, "Photo must be 5 MB or smaller", true);
+  const key = `${uuidv7()}.${ext}`;
+  await mkdir(UPLOAD_DIR, { recursive: true });
+  await writeFile(path.join(UPLOAD_DIR, key), Buffer.from(await file.arrayBuffer()));
+  return key;
+}
+
 export async function saveEmployee(f: FormData) {
   const u = await requireUser("setup.people");
   const id = s(f, "id");
-  const [site] = await db.select().from(t.sites).limit(1);
-  const values = {
-    code: s(f, "code").toUpperCase(), firstName: s(f, "firstName"), lastName: s(f, "lastName"), trade: s(f, "trade"),
-    employmentType: s(f, "employmentType") || "full_time", departmentId: s(f, "departmentId") || null, workPatternId: s(f, "workPatternId"),
-    payRateCents: Math.round((n(f, "payRate") ?? 0) * 100), costRateCents: Math.round((n(f, "costRate") ?? 0) * 100),
-    phone: s(f, "phone") || null, email: s(f, "email") || null, award: s(f, "award") || null,
-    skills: f.getAll("skills").map(String), active: s(f, "active") !== "no",
+  const rawReturnTo = s(f, "returnTo");
+  const rawErrTo = s(f, "errTo");
+  const pathOnErr = rawErrTo.startsWith("/") ? rawErrTo : id ? `/setup/staff/${id}` : "/setup/staff";
+
+  const fullName = s(f, "name");
+  if (!fullName) back(pathOnErr, "Name is required", true);
+  const nameParts = fullName.split(/\s+/);
+  const firstName = nameParts[0];
+  const lastName = nameParts.slice(1).join(" ");
+
+  const rawPayrollId = s(f, "payrollId").toUpperCase();
+  const code = rawPayrollId || (id ? "" : await nextPayrollId());
+
+  const normalRate = n(f, "normalRate");
+  if (normalRate != null && (Number.isNaN(normalRate) || normalRate < 0)) {
+    back(pathOnErr, "Normal rate must be a positive dollar amount", true);
+  }
+  const payRateCents = normalRate != null ? Math.round(normalRate * 100) : 0;
+  const costRateCents = Math.round(payRateCents * 1.38);
+
+  const activityRateType = s(f, "activityRateType") || null;
+  const activityRateDollars = n(f, "activityRateDollars");
+  if (activityRateDollars != null && (Number.isNaN(activityRateDollars) || activityRateDollars < 0)) {
+    back(pathOnErr, "Activity rate must be a positive dollar amount", true);
+  }
+  const activityRateCents = activityRateDollars != null ? Math.round(activityRateDollars * 100) : null;
+  const rawUnit = s(f, "activityRateUnit") === "instance" ? "instance" : "hourly";
+  const activityRateUnit = activityRateType || activityRateCents != null ? rawUnit : null;
+
+  const photoKey = await savePhoto(f.get("photo"), pathOnErr);
+
+  const shared = {
+    ...(code ? { code } : {}),
+    firstName,
+    lastName,
+    departmentId: s(f, "departmentId") || null,
+    payRateCents,
+    costRateCents,
+    activityRateType,
+    activityRateUnit,
+    activityRateCents,
+    ...(photoKey ? { photoKey } : {}),
+    ...(id ? { active: s(f, "active") !== "no" } : {}),
   };
-  const path = id ? `/setup/staff/${id}` : "/setup/staff";
-  if (!values.code || !values.firstName || !values.lastName || !values.workPatternId) back(path, "Staff number, name and shift are required", true);
-  if (id) {
-    await db.update(t.employees).set(values).where(eq(t.employees.id, id));
-    await audit(u.id, "employee.update", "employee", id, { ...values, payRateCents: "…", costRateCents: "…" });
-    revalidatePath(path);
-    back(path, "Saved");
-  } else {
-    const [e] = await db.insert(t.employees).values({ ...values, siteId: site.id, colour: `hsl(${Math.floor(Math.random() * 360)} 45% 38%)` }).returning();
-    await audit(u.id, "employee.create", "employee", e.id, { code: values.code });
-    redirect(`/setup/staff/${e.id}?ok=${encodeURIComponent("Added. Now enrol their fob.")}`);
+
+  try {
+    if (id) {
+      await db.update(t.employees).set(shared).where(eq(t.employees.id, id));
+      await audit(u.id, "employee.update", "employee", id, { code: code || undefined, firstName, lastName });
+      revalidatePath(pathOnErr);
+      revalidatePath("/setup/staff");
+      back(pathOnErr, "Saved");
+    } else {
+      const [site] = await db.select().from(t.sites).limit(1);
+      const [pattern] = await db.select().from(t.workPatterns).limit(1);
+      const [e] = await db.insert(t.employees).values({
+        ...shared,
+        code: code!,
+        trade: "General",
+        employmentType: "full_time",
+        siteId: site.id,
+        workPatternId: pattern.id,
+        colour: `hsl(${Math.floor(Math.random() * 360)} 45% 38%)`,
+      }).returning();
+      await audit(u.id, "employee.create", "employee", e.id, { code: e.code });
+      revalidatePath("/setup/staff");
+      revalidatePath("/admin/employees");
+      const okDest = rawReturnTo.startsWith("/") ? rawReturnTo : `/setup/staff/${e.id}`;
+      redirect(`${okDest}?ok=${encodeURIComponent(`Employee ${e.code} added.`)}`);
+    }
+  } catch (e) {
+    unstable_rethrow(e);
+    const msg = (e as Error).message ?? "";
+    back(pathOnErr, msg.includes("unique") || msg.includes("duplicate") ? "That payroll ID is already used" : "Couldn't save employee", true);
   }
 }
 

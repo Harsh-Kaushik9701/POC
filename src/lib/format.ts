@@ -49,5 +49,5 @@ export const EVENT_LABEL: Record<string, string> = {
 };
 
 export const ROLE_LABEL: Record<string, string> = {
-  owner: "Owner", admin: "Admin", manager: "Workshop manager", supervisor: "Leading hand", payroll: "Payroll", viewer: "Viewer",
+  owner: "Owner", admin: "Admin", manager: "Workshop manager", supervisor: "Leading hand", payroll: "Payroll", viewer: "Viewer", employee: "Employee",
 };

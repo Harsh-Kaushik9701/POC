@@ -29,6 +29,27 @@
       "when": 1791217306004,
       "tag": "0003_activities_and_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791217400000,
+      "tag": "0004_employee_onboarding_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791217500000,
+      "tag": "0005_user_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791217600000,
+      "tag": "0006_employee_invitations",
+      "breakpoints": true
     }
   ]
 }

@@ -82,6 +82,10 @@ export const employees = pgTable("employees", {
   pinHash: text("pin_hash"),
   phone: text("phone"),
   email: text("email"),
+  photoKey: text("photo_key"),
+  activityRateType: text("activity_rate_type"),
+  activityRateUnit: text("activity_rate_unit"), // hourly | instance
+  activityRateCents: integer("activity_rate_cents"),
   colour: text("colour").notNull().default("#5b6b7c"),
   active: boolean("active").notNull().default(true),
   startDate: date("start_date"),
@@ -93,9 +97,24 @@ export const users = pgTable("users", {
   id: id(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  role: text("role").notNull(), // owner | admin | manager | supervisor | payroll | viewer
+  passwordHash: text("password_hash"),
+  role: text("role").notNull(), // owner | admin | manager | supervisor | payroll | viewer | employee
+  status: text("status").notNull().default("active"), // active | pending | inactive
   title: text("title"),
   employeeId: uuid("employee_id").references(() => employees.id),
+  createdAt: created(),
+});
+
+export const employeeInvitations = pgTable("employee_invitations", {
+  id: id(),
+  employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  status: text("status").notNull().default("pending"), // pending | accepted | expired
+  expiresAt: ts("expires_at").notNull(),
+  acceptedAt: ts("accepted_at"),
+  invitedByUserId: uuid("invited_by_user_id").references(() => users.id),
   createdAt: created(),
 });
 

@@ -29,6 +29,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const r = user.role;
 
   const items: NavItem[] = [{ href: "/home", label: "Home", icon: "home" }];
+  if (can(r, "setup.people")) {
+    items.push({ group: "Admin" });
+    items.push({ href: "/admin/employees", label: "Employees", icon: "staff" });
+  }
   if (can(r, "floor.view")) {
     items.push({ group: "Live" });
     items.push({ href: "/floor", label: "Floor board", icon: "board" });
