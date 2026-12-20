@@ -30,6 +30,17 @@ export const organisation = pgTable("organisation", {
   timezone: text("timezone").notNull().default("Australia/Brisbane"),
   currency: text("currency").notNull().default("AUD"),
   weekStart: smallint("week_start").notNull().default(1), // 1 = Monday
+  settings: jsonb("settings").$type<{
+    enforceGps?: string;
+    nameFormat?: string;
+    addressLine1?: string;
+    addressLine2?: string;
+    suburb?: string;
+    state?: string;
+    postcode?: string;
+    country?: string;
+    defaultPhotoKey?: string;
+  }>(),
   createdAt: created(),
 });
 
@@ -92,6 +103,15 @@ export const employees = pgTable("employees", {
   createdAt: created(),
 });
 
+export const employeeActivityRates = pgTable("employee_activity_rates", {
+  id: id(),
+  employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  amountType: text("amount_type").notNull(),
+  unit: text("unit").notNull().default("hourly"), // hourly | instance
+  rateCents: integer("rate_cents").notNull().default(0),
+  createdAt: created(),
+});
+
 /** Office users. A user may also be an employee (e.g. the leading hand). */
 export const users = pgTable("users", {
   id: id(),
@@ -145,6 +165,25 @@ export const devices = pgTable("devices", {
   createdAt: created(),
 });
 
+export const mobileUsers = pgTable("mobile_users", {
+  id: id(),
+  siteId: uuid("site_id").notNull().references(() => sites.id),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull(),
+  timezone: text("timezone").notNull().default("Australia/Brisbane"),
+  departmentCode: text("department_code"),
+  allowAddProjects: boolean("allow_add_projects").notNull().default(false),
+  gpsMode: text("gps_mode").notNull().default("global"), // approx | none | global
+  crewSetting: text("crew_setting").notNull().default("self"), // self | all
+  worksSetting: text("works_setting").notNull().default("all"), // dispatched | all
+  activitySetting: text("activity_setting").notNull().default("all"), // dispatched | all
+  locktagRequired: boolean("locktag_required").notNull().default(false),
+  canClockEveryoneOut: boolean("can_clock_everyone_out").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+});
+
 /* ---------------- Work hierarchy ---------------- */
 
 export const clients = pgTable("clients", {
@@ -188,6 +227,7 @@ export const activityTypes = pgTable("activity_types", {
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
   colour: text("colour").notNull().default("#2e8752"),
+  active: boolean("active").notNull().default(true),
 });
 
 export const projectActivityTypes = pgTable("project_activity_types", {

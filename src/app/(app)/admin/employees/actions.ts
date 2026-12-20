@@ -1,7 +1,7 @@
 "use server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
@@ -52,6 +52,33 @@ function parseCents(raw: string | undefined): { cents: number | null; error?: st
   return { cents: Math.round(num * 100) };
 }
 
+const ActivityRateItemSchema = z.object({
+  amountType: z.string().trim().min(1, "Activity amount type is required").max(80),
+  unit: z.enum(["hourly", "instance"]).default("hourly"),
+  dollars: z.string().trim().min(1, "Activity rate dollars is required"),
+});
+
+function parseActivityRates(raw: string): { rows: { amountType: string; unit: "hourly" | "instance"; rateCents: number }[]; error?: string } {
+  if (!raw) return { rows: [] };
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(raw);
+  } catch {
+    return { rows: [], error: "Invalid activity rates payload." };
+  }
+  const arr = z.array(ActivityRateItemSchema).safeParse(parsedJson);
+  if (!arr.success) {
+    return { rows: [], error: arr.error.issues[0]?.message ?? "Please complete all fields for each activity rate." };
+  }
+  const rows: { amountType: string; unit: "hourly" | "instance"; rateCents: number }[] = [];
+  for (const item of arr.data) {
+    const c = parseCents(item.dollars);
+    if (c.error || c.cents == null) return { rows: [], error: c.error ?? "Activity rate dollars must be 0 or greater." };
+    rows.push({ amountType: item.amountType, unit: item.unit, rateCents: c.cents });
+  }
+  return { rows };
+}
+
 export async function onboardEmployee(_prev: OnboardingState, f: FormData): Promise<OnboardingState> {
   const actor = await requireUser("setup.people");
 
@@ -83,11 +110,15 @@ export async function onboardEmployee(_prev: OnboardingState, f: FormData): Prom
   const payRateCents = normal.cents ?? 0;
   const costRateCents = Math.round(payRateCents * 1.38);
 
+  const actRates = parseActivityRates(s(f, "activityRatesJson"));
+  if (actRates.error) return { error: actRates.error };
+
+  const firstAct = actRates.rows[0];
   const act = parseCents(d.activityRateDollars);
   if (act.error) return { error: act.error };
-  const activityRateType = d.activityRateType || null;
-  const activityRateCents = act.cents;
-  const activityRateUnit = activityRateType || activityRateCents != null ? d.activityRateUnit : null;
+  const activityRateType = firstAct?.amountType ?? (d.activityRateType || null);
+  const activityRateCents = firstAct?.rateCents ?? act.cents;
+  const activityRateUnit = firstAct?.unit ?? (activityRateType || activityRateCents != null ? d.activityRateUnit : null);
 
   const photo = await savePhoto(f.get("photo"));
   if (photo.error) return { error: photo.error };
@@ -140,6 +171,18 @@ export async function onboardEmployee(_prev: OnboardingState, f: FormData): Prom
         })
         .where(eq(t.employees.id, d.id));
 
+      await db.delete(t.employeeActivityRates).where(eq(t.employeeActivityRates.employeeId, d.id));
+      if (actRates.rows.length) {
+        await db.insert(t.employeeActivityRates).values(
+          actRates.rows.map((r) => ({
+            employeeId: d.id!,
+            amountType: r.amountType,
+            unit: r.unit,
+            rateCents: r.rateCents,
+          })),
+        );
+      }
+
       await audit(actor.id, "employee.update", "employee", d.id, { code: d.code, active: d.active === "active" });
       revalidatePath("/admin/employees");
       revalidatePath(`/admin/employees/${d.id}`);
@@ -174,6 +217,17 @@ export async function onboardEmployee(_prev: OnboardingState, f: FormData): Prom
       })
       .returning();
 
+    if (actRates.rows.length) {
+      await db.insert(t.employeeActivityRates).values(
+        actRates.rows.map((r) => ({
+          employeeId: emp.id,
+          amountType: r.amountType,
+          unit: r.unit,
+          rateCents: r.rateCents,
+        })),
+      );
+    }
+
     await audit(actor.id, "employee.create", "employee", emp.id, { code: emp.code });
     revalidatePath("/admin/employees");
     redirect(`/admin/employees?ok=${encodeURIComponent(`Employee ${emp.code} added.`)}`);
@@ -194,4 +248,15 @@ export async function toggleEmployeeActive(f: FormData) {
   revalidatePath("/admin/employees");
   revalidatePath(`/admin/employees/${employeeId}`);
   redirect(`/admin/employees/${employeeId}?ok=${encodeURIComponent(nextActive ? "Employee activated." : "Employee deactivated.")}`);
+}
+
+export async function bulkDeactivateEmployees(f: FormData) {
+  const actor = await requireUser("setup.people");
+  const ids = f.getAll("ids").map(String).filter(Boolean);
+  if (!ids.length) redirect("/admin/employees?err=Select+at+least+one+employee.");
+
+  await db.update(t.employees).set({ active: false }).where(inArray(t.employees.id, ids));
+  await audit(actor.id, "employee.bulk_deactivate", "employee", null, { count: ids.length, ids });
+  revalidatePath("/admin/employees");
+  redirect(`/admin/employees?ok=${encodeURIComponent(`${ids.length} employee(s) archived.`)}`);
 }

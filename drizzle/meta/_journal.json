@@ -50,6 +50,34 @@
       "when": 1791217600000,
       "tag": "0006_employee_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791217700000,
+      "tag": "0007_employee_activity_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791217800000,
+      "tag": "0008_mobile_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791217900000,
+      "tag": "0009_activity_active",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791218000000,
+      "tag": "0010_system_settings",
+      "breakpoints": true
     }
   ]
 }

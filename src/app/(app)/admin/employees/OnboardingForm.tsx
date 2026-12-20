@@ -3,6 +3,7 @@ import { useActionState, useState } from "react";
 import { onboardEmployee, type OnboardingState } from "./actions";
 
 type Dept = { id: string; name: string };
+type ActivityRateRow = { amountType: string; unit: "hourly" | "instance"; dollars: string };
 type EmployeeProp = {
   id: string;
   code: string;
@@ -28,15 +29,58 @@ export function OnboardingForm({
   depts,
   acts,
   showRates,
+  initialActivityRates,
 }: {
   e?: EmployeeProp;
   defaultCode?: string;
   depts: Dept[];
   acts: { code: string; name: string }[];
   showRates: boolean;
+  initialActivityRates?: { amountType: string; unit: string; rateCents: number }[];
 }) {
   const [state, action, pending] = useActionState<OnboardingState, FormData>(onboardEmployee, null);
   const [clientErr, setClientErr] = useState<string | null>(null);
+
+  const [activityRates, setActivityRates] = useState<ActivityRateRow[]>(() => {
+    if (initialActivityRates && initialActivityRates.length > 0) {
+      return initialActivityRates.map((r) => ({
+        amountType: r.amountType,
+        unit: r.unit === "instance" ? "instance" : "hourly",
+        dollars: (r.rateCents / 100).toFixed(2),
+      }));
+    }
+    if (e?.activityRateType || e?.activityRateCents != null) {
+      return [
+        {
+          amountType: e.activityRateType ?? "",
+          unit: e.activityRateUnit === "instance" ? "instance" : "hourly",
+          dollars: e.activityRateCents != null ? (e.activityRateCents / 100).toFixed(2) : "",
+        },
+      ];
+    }
+    return [{ amountType: "", unit: "hourly", dollars: "" }];
+  });
+
+  const lastRow = activityRates[activityRates.length - 1];
+  const canAddActivityRate =
+    Boolean(lastRow) &&
+    lastRow.amountType.trim() !== "" &&
+    lastRow.dollars.trim() !== "" &&
+    !Number.isNaN(Number(lastRow.dollars)) &&
+    Number(lastRow.dollars) >= 0;
+
+  function updateRate(idx: number, patch: Partial<ActivityRateRow>) {
+    setActivityRates((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  }
+
+  function addRateRow() {
+    if (!canAddActivityRate) return;
+    setActivityRates((prev) => [...prev, { amountType: "", unit: "hourly", dollars: "" }]);
+  }
+
+  function removeRateRow(idx: number) {
+    setActivityRates((prev) => (prev.length <= 1 ? [{ amountType: "", unit: "hourly", dollars: "" }] : prev.filter((_, i) => i !== idx)));
+  }
 
   const fullName = e ? [e.firstName, e.lastName].filter(Boolean).join(" ") : "";
 
@@ -143,39 +187,66 @@ export function OnboardingForm({
             />
           </label>
           <fieldset
-            className="wide row"
-            style={{ border: "1px solid var(--line)", borderRadius: "var(--r)", padding: "12px", margin: 0, gap: "12px", alignItems: "end" }}
+            className="wide stack"
+            style={{ border: "1px solid var(--line)", borderRadius: "var(--r)", padding: "12px", margin: 0, gap: "10px" }}
           >
             <legend className="small muted" style={{ padding: "0 6px" }}>
-              Activity rate (optional)
+              Activity rates (optional)
             </legend>
-            <label className="field" style={{ flex: "1 1 180px" }}>
-              Amount type
-              <input name="activityRateType" list="activity-rate-types" defaultValue={e?.activityRateType ?? ""} placeholder="e.g. Welding" />
-              <datalist id="activity-rate-types">
-                {acts.map((a) => (
-                  <option key={a.code} value={a.name} />
-                ))}
-              </datalist>
-            </label>
-            <label className="field" style={{ flex: "0 1 150px" }}>
-              Unit
-              <select name="activityRateUnit" defaultValue={e?.activityRateUnit ?? "hourly"}>
-                <option value="hourly">Hourly</option>
-                <option value="instance">Instance</option>
-              </select>
-            </label>
-            <label className="field" style={{ flex: "0 1 140px" }}>
-              Dollars ($)
-              <input
-                name="activityRateDollars"
-                type="number"
-                step="0.01"
-                min="0"
-                defaultValue={e?.activityRateCents != null ? (e.activityRateCents / 100).toFixed(2) : ""}
-                placeholder="0.00"
-              />
-            </label>
+            <input
+              type="hidden"
+              name="activityRatesJson"
+              value={JSON.stringify(
+                activityRates.filter((r) => r.amountType.trim() !== "" || r.dollars.trim() !== ""),
+              )}
+            />
+            <datalist id="activity-rate-types">
+              {acts.map((a) => (
+                <option key={a.code} value={a.name} />
+              ))}
+            </datalist>
+            {activityRates.map((row, idx) => (
+              <div key={idx} className="row" style={{ gap: "12px", alignItems: "end" }}>
+                <label className="field" style={{ flex: "1 1 180px" }}>
+                  Amount type
+                  <input
+                    list="activity-rate-types"
+                    value={row.amountType}
+                    onChange={(ev) => updateRate(idx, { amountType: ev.target.value })}
+                    placeholder="e.g. Welding"
+                  />
+                </label>
+                <label className="field" style={{ flex: "0 1 150px" }}>
+                  Unit
+                  <select
+                    value={row.unit}
+                    onChange={(ev) => updateRate(idx, { unit: ev.target.value === "instance" ? "instance" : "hourly" })}
+                  >
+                    <option value="hourly">Hourly</option>
+                    <option value="instance">Instance</option>
+                  </select>
+                </label>
+                <label className="field" style={{ flex: "0 1 140px" }}>
+                  Dollars ($)
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={row.dollars}
+                    onChange={(ev) => updateRate(idx, { dollars: ev.target.value })}
+                    placeholder="0.00"
+                  />
+                </label>
+                <button type="button" className="btn sm" onClick={() => removeRateRow(idx)}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div>
+              <button type="button" className="btn sm" onClick={addRateRow} disabled={!canAddActivityRate}>
+                Add a new activity rate
+              </button>
+            </div>
           </fieldset>
         </>
       )}

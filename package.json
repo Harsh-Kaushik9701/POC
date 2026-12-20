@@ -18,9 +18,11 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@types/qrcode": "^1.5.6",
     "drizzle-orm": "^0.45.3",
     "next": "^16.3.8",
     "postgres": "^3.4.9",
+    "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^4.6.5"

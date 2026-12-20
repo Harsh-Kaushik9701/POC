@@ -28,38 +28,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .where(and(isNull(t.timeSegments.endAt), eq(t.timeSegments.kind, "unallocated")));
   const r = user.role;
 
-  const items: NavItem[] = [{ href: "/home", label: "Home", icon: "home" }];
+  const items: NavItem[] = [];
   if (can(r, "setup.people")) {
     items.push({ group: "Admin" });
     items.push({ href: "/admin/employees", label: "Employees", icon: "staff" });
+    items.push({ href: "/admin/projects", label: "Projects", icon: "jobs" });
+    items.push({ href: "/admin/tasks", label: "Tasks", icon: "jobsheet" });
+    items.push({ href: "/admin/activities", label: "Activities", icon: "codes" });
+    items.push({ href: "/admin/devices", label: "Devices", icon: "device" });
   }
-  if (can(r, "floor.view")) {
-    items.push({ group: "Live" });
-    items.push({ href: "/floor", label: "Floor board", icon: "board" });
-    items.push({ href: "/idle", label: "Idle workers", icon: "idle", badge: idleNow });
-  }
-  if (can(r, "exceptions.view")) items.push({ href: "/exceptions", label: "Exceptions", icon: "alert", badge: n });
-  items.push({ group: "Time & jobs" });
-  if (can(r, "timesheets.view")) items.push({ href: "/timesheets", label: "Timesheets", icon: "timesheet" });
-  if (can(r, "jobsheets.view")) items.push({ href: "/jobsheets", label: "Jobsheets", icon: "jobsheet" });
-  if (can(r, "reports.view")) items.push({ href: "/reports", label: "Reports", icon: "reports" });
-  if (can(r, "payroll.export")) items.push({ href: "/payroll", label: "Payroll export", icon: "payroll" });
-  const settings: NavItem[] = [];
-  if (can(r, "setup.jobs")) settings.push({ href: "/setup/jobs", label: "Jobs & tasks", icon: "jobs" });
-  if (can(r, "setup.people")) settings.push({ href: "/setup/staff", label: "Staff & fobs", icon: "staff" });
-  if (can(r, "setup.jobs")) settings.push({ href: "/setup/clients", label: "Clients", icon: "clients" });
-  if (can(r, "setup.system")) {
-    settings.push({ href: "/setup/devices", label: "Devices", icon: "device" });
-    settings.push({ href: "/setup/codes", label: "Activities & codes", icon: "codes" });
-    settings.push({ href: "/setup/rules", label: "Shifts & rules", icon: "rules" });
-  }
-  if (can(r, "audit.view")) settings.push({ href: "/audit", label: "Audit log", icon: "audit" });
-  if (settings.length) items.push({ group: "Settings", collapsible: true, items: settings });
 
   return (
     <div className="shell">
       <NavShell alerts={n} brand={<div className="brand"><b><i>{BRAND.shortMark}</i>{BRAND.wordmark}<small>{BRAND.product}</small></b><span>{BRAND.company} · {BRAND.siteLabel}</span></div>}>
         <NavLinks items={items} />
+        {can(r, "setup.system") && (
+          <div style={{ marginTop: "auto", paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+            <NavLinks items={[{ href: "/admin/settings", label: "System Settings", icon: "rules" }]} />
+          </div>
+        )}
       </NavShell>
       <div className="workarea">
         <TopBar user={user.name} role={ROLE_LABEL[user.role] ?? user.role} alerts={n} serverNow={appNow()} demo={!!process.env.DEMO_NOW} logout={logout} />

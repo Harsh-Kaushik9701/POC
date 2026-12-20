@@ -6,5 +6,5 @@ export default async function Home() {
   const u = await getUser();
   if (!u) redirect("/login");
   void can;
-  redirect("/home");
+  redirect("/admin/employees");
 }

@@ -35,9 +35,10 @@ export default async function AdminEmployeeProfilePage({
   if (!empRow) notFound();
   const emp = empRow.e;
 
-  const [depts, acts] = await Promise.all([
+  const [depts, acts, activityRates] = await Promise.all([
     db.select().from(t.departments),
     db.select().from(t.activityTypes),
+    db.select().from(t.employeeActivityRates).where(eq(t.employeeActivityRates.employeeId, emp.id)),
   ]);
 
   const fullName = [emp.firstName, emp.lastName].filter(Boolean).join(" ");
@@ -148,7 +149,7 @@ export default async function AdminEmployeeProfilePage({
         <header>
           <h2>Edit employee</h2>
         </header>
-        <OnboardingForm e={emp} depts={depts} acts={acts} showRates={showRates} />
+        <OnboardingForm e={emp} depts={depts} acts={acts} showRates={showRates} initialActivityRates={activityRates} />
       </section>
     </>
   );
